@@ -4,6 +4,7 @@ import os #Process file path
 luot = 1 #Set a value for white and black turn
 ket_qua = ""
 class Board:
+    GIA_TRI = {1: 1, 3: 3, 4: 3, 5: 5, 6: 9, 7: 0}
     SQUARE_SIZE = 80
     PIECES_FILES = {1: "wP", 3: "wB", 4: "wN", 5: "wR", 6: "wQ", 7: "wK",
                 -1: "bP", -3: "bB", -4: "bN", -5: "bR", -6: "bQ", -7: "bK"}
@@ -42,7 +43,6 @@ class Board:
     def move_piece(self, r, c):
         quan = self.state[r][c]
         moves = []
-        huong = []
         thang = [(-1,0), (1,0), (0,-1), (0,1)]        # lên, xuống, trái, phải
         cheo  = [(-1,-1), (-1,1), (1,-1), (1,1)]      # 4 hướng chéo
         if abs(quan) == 4: #Knight
@@ -81,6 +81,7 @@ class Board:
                     o = self.state[nr][nc]
                     if o != 0 and not self.cung_phe(o, quan): #Check if their is a piece not in the same team
                         moves.append((nr, nc)) 
+        huong = []
         if abs(quan) == 5: #Rook
             huong = thang
         if abs(quan) == 3: #Bishop
@@ -132,10 +133,77 @@ class Board:
                     if len(self.nuoc_hop_le(r,c)) > 0:
                         return False
         return True
+    def danh_gia(self): #xem ben nao dang hon
+        diem = 0
+        for r in range(8):
+            for c in range(8):
+                quan = self.state[r][c]
+                if quan > 0:
+                    diem += self.GIA_TRI[quan] #diem cua quan trang
+                elif quan < 0:
+                    diem -= self.GIA_TRI[-quan] #Diem cua quan den
+        return diem
+    def tat_ca_nuoc(self,phe):
+        ds = [] #danh sach luu nhung nuoc di di duoc
+        for r in range(8): 
+            for c in range(8):
+                if self.state[r][c] * phe > 0: #kiem tra xem o do co phai quan minh ko
+                    for nr,nc in self.nuoc_hop_le(r,c): 
+                        ds.append(((r,c),(nr,nc)))
+        return ds
+    def minimax(self,do_sau, phe):
+        cac_nuoc = self.tat_ca_nuoc(phe)
+        if not cac_nuoc:
+            if self.bi_chieu(phe):
+                return -1000 * phe
+            else:
+                return 0
+        if do_sau == 0:
+            return self.danh_gia()
+        if phe == 1:
+            tot_nhat = -9999
+        else:
+            tot_nhat = 9999
+        for (r,c), (nr,nc) in cac_nuoc:
+            quan = self.state[r][c] 
+            bi_an = self.state[nr][nc]
+            self.state[nr][nc] = quan #di thu
+            self.state[r][c] = 0
+            diem = self.minimax(do_sau -1,-phe)
+
+            self.state[r][c] = quan
+            self.state[nr][nc] = bi_an
+
+            if phe == 1 and diem > tot_nhat:
+                tot_nhat = diem
+            if phe == -1 and diem < tot_nhat:
+                tot_nhat = diem
+        return tot_nhat
+    def bot_choose_move(self, do_sau):
+        cac_nuoc_o2 = self.tat_ca_nuoc(-1) #bot luon la den nen ghi thang vao
+        diem_tot = 9999
+        nuoc_tot = None
+        for (r,c), (nr,nc) in cac_nuoc_o2:
+            quan = self.state[r][c] 
+            bi_an = self.state[nr][nc]
+            self.state[nr][nc] = quan #di thu
+            self.state[r][c] = 0
+            diem = self.minimax(do_sau -1,1)
+            self.state[r][c] = quan
+            self.state[nr][nc] = bi_an
+            if diem < diem_tot:
+                diem_tot = diem
+                nuoc_tot = ((r,c),(nr,nc))
+        return nuoc_tot
+
 board = Board()
+print(board.minimax(2,1))
+
 pick_one = None # store the piece that is picked up
 pygame.init()
 pygame.display.set_caption("Chess_Game") #Name the window
+icon = pygame.image.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ChessPic", "icon.png"))
+pygame.display.set_icon(icon)
 Chess_Game = pygame.display.set_mode((640, 640)) #Create the window
 # Bảng thông báo: mỗi kết quả có (tiêu đề, dòng phụ, màu)
 # ket_qua = "thang" / "thua" / "hoa" sẽ chọn đúng một dòng ở đây
@@ -152,7 +220,7 @@ while True:
         if event.type == pygame.QUIT:
             pygame.quit()
             exit() #Close the window
-        elif event.type == pygame.MOUSEBUTTONDOWN and ket_qua == "": #Check if the mouse is clicked
+        elif event.type == pygame.MOUSEBUTTONDOWN and ket_qua == "" and luot == 1: #Check if the mouse is clicked
             x,y = pygame.mouse.get_pos() #Get the position of the mouse
             r, c = y // board.SQUARE_SIZE, x // board.SQUARE_SIZE #Get the row and column of the square that is clicked
             if pick_one is None:
@@ -177,6 +245,21 @@ while True:
             luot = 1
             ket_qua = ""
             pick_one = None
+    if luot == -1 and ket_qua == "":
+        board.draw_board(Chess_Game)
+        pygame.display.flip()
+        (r,c), (nr,nc) = board.bot_choose_move(2)
+        quan = board.state[r][c]
+        bi_an = board.state[nr][nc]
+        board.state[nr][nc] = quan
+        board.state[r][c] = 0
+        luot = 1
+        pygame.event.clear()
+        if board.het_nuoc(luot) == True and board.bi_chieu(luot) == True:
+            ket_qua = "thua"
+        elif board.het_nuoc(luot) == True:
+            ket_qua = "hoa"
+
     board.draw_board(Chess_Game)
     # Ván đã kết thúc thì hiện bảng thông báo
     if ket_qua != "":
